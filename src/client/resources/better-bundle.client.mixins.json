@@ -4,6 +4,7 @@
     "compatibilityLevel": "JAVA_${java}",
     "client": [
         "AbstractContainerScreenMixin",
+        "KeyboardHandlerMixin",
         "RecipeBookComponentMixin"
     ],
     "injectors": {

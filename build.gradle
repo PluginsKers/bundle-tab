@@ -41,6 +41,12 @@ stonecutter.replacements {
         replace('.itemCopies()', '.itemCopyStream()')
         replace('InputConstants.isKeyDown(InputConstants.KEY_SPACE)', 'InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), InputConstants.KEY_SPACE)')
     }
+    string(stonecutter.eval(minecraftVersion, '<26.4')) {
+        replace('client.gui.GuiPipeline', 'client.renderer.RenderPipelines')
+        replace('GuiPipeline.TEXTURED', 'RenderPipelines.GUI_TEXTURED')
+        replace('isHighlighted()', 'isHoveredOrFocused()')
+        replace(' graphics) {', ' graphics, int mouseX, int mouseY, float partialTick) {')
+    }
     string(remapped) {
         replace('ContainerInput', 'ClickType')
         replace('handleContainerInput', 'handleInventoryMouseClick')
@@ -68,9 +74,9 @@ dependencies {
 }
 
 tasks.withType(ProcessResources).configureEach {
-    inputs.properties(version: project.version, minecraft: minecraftVersion, java: javaVersion)
+    inputs.properties(version: project.version, minecraft: minecraftVersion, java: javaVersion, loader: loader_version)
     filesMatching('fabric.mod.json') {
-        expand(version: project.version, minecraft: minecraftVersion, java: javaVersion)
+        expand(version: project.version, minecraft: minecraftVersion, java: javaVersion, loader: loader_version)
     }
     filesMatching('*.mixins.json') { expand(java: javaVersion) }
 }

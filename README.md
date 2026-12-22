@@ -23,7 +23,7 @@ Items that do not fit stay where they are. Mouse Tweaks gestures inside the bund
 
 ## Installation
 
-Supports Minecraft 1.21.11, 26.1, 26.1.1, 26.1.2, 26.2, and 26.3. Requires Fabric Loader 0.19.5 or newer.
+Supports Minecraft 1.21.11, 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4, and 26.4.1. Requires Fabric Loader 0.19.5 or newer (0.20.1 or newer for 26.4 and 26.4.1).
 Download the jar matching your Minecraft version from [Releases](https://github.com/PluginsKers/bundle-tab/releases) and place it in your client's `mods` folder. Use Java 21 for 1.21.11 and Java 25 for 26.x. Remove older Better Bundle or Bundle Tab jars first; the mod ID remains `better-bundle`.
 
 ## Building
