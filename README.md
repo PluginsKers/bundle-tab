@@ -2,7 +2,7 @@
 
 # Bundle Tab
 
-Browse your bundles in the vanilla recipe book. The bundle tab appears first and opens with your inventory. Also works at crafting tables, with no server mod required.
+Browse your bundles in the vanilla recipe book. The bundle tab appears first and opens with your inventory. If you switch to another tab, the recipe book opens there next time. The bundle tab also works at crafting tables. No server mod required.
 
 [Watch the Bundle Tab demo on YouTube](https://youtu.be/O019rSL0x2o).
 
