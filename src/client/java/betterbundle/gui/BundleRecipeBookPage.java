@@ -66,7 +66,10 @@ public final class BundleRecipeBookPage extends AbstractContainerWidget {
     private record Entry(Slot bundle, int itemIndex, ItemStack stack) {}
 
     public BundleRecipeBookPage(AbstractContainerMenu menu) {
-        super(0, 0, 147, 166, Component.empty());
+        //? if >=26.1 {
+        super(0, 0, 147, 166, Component.empty(), defaultSettings(0));
+        //?} else
+        /*super(0, 0, 147, 166, Component.empty());*/
         this.menu = menu;
         for (int i = 0; i < PAGE_SIZE; i++) buttons.add(new ItemButton());
     }
@@ -222,10 +225,12 @@ public final class BundleRecipeBookPage extends AbstractContainerWidget {
         return height;
     }
 
-    @Override
+    //? if <26.1 {
+    /*@Override
     protected double scrollRate() {
         return 0;
     }
+    *///?}
 
     private static boolean isPrimaryOrSecondary(int button) {
         return button == InputConstants.MOUSE_BUTTON_LEFT || button == InputConstants.MOUSE_BUTTON_RIGHT;
