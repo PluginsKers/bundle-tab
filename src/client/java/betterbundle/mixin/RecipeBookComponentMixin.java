@@ -2,11 +2,13 @@ package betterbundle.mixin;
 
 import betterbundle.gui.BundleRecipeBookAccess;
 import betterbundle.gui.BundleRecipeBookPage;
+import betterbundle.util.TabMemory;
 //? if >=26.4 {
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.tabs.Tab;
 import net.minecraft.client.gui.components.tabs.TabManager;
 import net.minecraft.client.gui.components.tabs.TabNavigationBar;
 //?} else {
@@ -77,6 +79,7 @@ public abstract class RecipeBookComponentMixin implements BundleRecipeBookAccess
     //? if >=26.4 {
     @Shadow @Final private RecipeBookPage recipeBookPage;
     @Shadow @Final private List<AbstractWidget> children;
+    @Shadow @Final private List<RecipeBookComponent.TabInfo> tabInfos;
     @Shadow @Final private TabManager tabManager;
     @Shadow private TabNavigationBar tabBar;
 
@@ -99,13 +102,23 @@ public abstract class RecipeBookComponentMixin implements BundleRecipeBookAccess
         children.add(betterbundle$page);
     }
 
+    @ModifyVariable(method = "updateTabs", at = @At("STORE"))
+    private Tab restoreLastTab(Tab selected) {
+        if (selected != null) return selected;
+        return tabInfos.stream().filter(tab -> TabMemory.isLast(menu.getRecipeBookType(), tab.category())).findFirst().orElse(null);
+    }
+
     @Inject(method = "updateCollections", at = @At("HEAD"))
     private void changePage(boolean resetPage, boolean isFiltering, CallbackInfo ci) {
-        boolean bundles = tabManager.getCurrentTab() == BundleRecipeBookPage.TAB;
+        var tab = (RecipeBookComponent.TabInfo) tabManager.getCurrentTab();
+        boolean bundles = tab == BundleRecipeBookPage.TAB;
         betterbundle$page.visible = bundles;
         recipeBookPage.visible = !bundles;
         filterButton.visible = !bundles;
-        if (resetPage && bundles) betterbundle$page.showBundles();
+        if (!resetPage) return;
+        if (bundles) betterbundle$page.showBundles();
+        // Vanilla attaches the tab bar after picking the opening tab, so only the player's choices are saved.
+        if (children.contains(tabBar)) TabMemory.save(menu.getRecipeBookType(), tab.category());
     }
 
     @Override
@@ -134,6 +147,7 @@ public abstract class RecipeBookComponentMixin implements BundleRecipeBookAccess
     @Shadow private int getXOrigin() { throw new AssertionError(); }
     @Shadow private int getYOrigin() { throw new AssertionError(); }
     @Shadow private void onTabButtonPress(Button button) { throw new AssertionError(); }
+    @Shadow private void replaceSelected(RecipeBookTabButton button) { throw new AssertionError(); }
 
     @Inject(method = "initVisuals", at = @At(value = "FIELD",
             target = "Lnet/minecraft/client/gui/screens/recipebook/RecipeBookComponent;selectedTab:Lnet/minecraft/client/gui/screens/recipebook/RecipeBookTabButton;",
@@ -142,6 +156,13 @@ public abstract class RecipeBookComponentMixin implements BundleRecipeBookAccess
         tabButtons.addFirst(new BundleTabButton(this::onTabButtonPress));
         if (betterbundle$page == null) betterbundle$page = new BundleRecipeBookPage(menu);
         betterbundle$page.init(getXOrigin(), getYOrigin(), searchBox);
+    }
+
+    @Inject(method = "initVisuals", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/screens/recipebook/RecipeBookComponent;updateCollections(ZZ)V"))
+    private void restoreLastTab(CallbackInfo ci) {
+        tabButtons.stream().filter(tab -> tab.visible && TabMemory.isLast(menu.getRecipeBookType(), tab.getCategory()))
+                .findFirst().ifPresent(this::replaceSelected);
     }
 
     @Inject(method = "initVisuals", at = @At("HEAD"))
@@ -156,6 +177,7 @@ public abstract class RecipeBookComponentMixin implements BundleRecipeBookAccess
 
     @Inject(method = "onTabButtonPress", at = @At("TAIL"))
     private void changePage(Button button, CallbackInfo ci) {
+        TabMemory.save(menu.getRecipeBookType(), selectedTab.getCategory());
         filterButton.visible = !(selectedTab instanceof BundleTabButton);
         if (selectedTab instanceof BundleTabButton) {
             betterbundle$page.showBundles();
