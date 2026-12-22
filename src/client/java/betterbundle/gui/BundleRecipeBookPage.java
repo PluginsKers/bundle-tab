@@ -4,26 +4,41 @@ import betterbundle.util.BundleContentsHelper;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.components.AbstractContainerWidget;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.ImageButton;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.WidgetSprites;
-import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
+//? if >=26.4 {
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.recipebook.RecipeBookComponent;
+import net.minecraft.client.input.KeyEvent;
+//?}
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+//? if >=26.4 {
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.ExtendedRecipeBookCategory;
+//?}
 
 import java.util.ArrayList;
 import java.util.List;
+//? if >=26.4
+import java.util.Optional;
 
-public final class BundleRecipeBookPage {
+public final class BundleRecipeBookPage extends AbstractContainerWidget {
+    //? if >=26.4 {
+    public static final RecipeBookComponent.TabInfo TAB = new RecipeBookComponent.TabInfo(new ItemStack(Items.BUNDLE),
+            Optional.empty(), new ExtendedRecipeBookCategory() {}, Component.translatable("better-bundle.tab"));
+    //?}
     private static final int PAGE_SIZE = 20;
     private static final WidgetSprites BACK = new WidgetSprites(
             Identifier.withDefaultNamespace("recipe_book/page_backward"),
@@ -37,12 +52,11 @@ public final class BundleRecipeBookPage {
 
     private final AbstractContainerMenu menu;
     private final List<ItemButton> buttons = new ArrayList<>();
+    private final List<AbstractWidget> children = new ArrayList<>();
     private EditBox search;
     private ImageButton back;
     private ImageButton previous;
     private ImageButton next;
-    private int x;
-    private int y;
     private int selectedSlot = -1;
     private int page;
     private int pageCount = 1;
@@ -52,13 +66,16 @@ public final class BundleRecipeBookPage {
     private record Entry(Slot bundle, int itemIndex, ItemStack stack) {}
 
     public BundleRecipeBookPage(AbstractContainerMenu menu) {
+        //? if >=26.1 {
+        super(0, 0, 147, 166, Component.empty(), defaultSettings(0));
+        //?} else
+        /*super(0, 0, 147, 166, Component.empty());*/
         this.menu = menu;
         for (int i = 0; i < PAGE_SIZE; i++) buttons.add(new ItemButton());
     }
 
     public void init(int x, int y, EditBox search) {
-        this.x = x;
-        this.y = y;
+        setPosition(x, y);
         this.search = search;
         for (int i = 0; i < PAGE_SIZE; i++) buttons.get(i).setPosition(x + 11 + i % 5 * 25, y + 31 + i / 5 * 25);
         back = new ImageButton(x + 118, y + 12, 12, 17, BACK, button -> showBundles(), Component.translatable("better-bundle.back"));
@@ -69,6 +86,11 @@ public final class BundleRecipeBookPage {
         next = new ImageButton(x + 93, y + 137, 12, 17, NEXT, button -> { page++; refresh(); },
                 Component.translatable("gui.recipebook.next_page"));
         next.setTooltip(Tooltip.create(next.getMessage()));
+        children.clear();
+        children.add(back);
+        children.addAll(buttons);
+        children.add(previous);
+        children.add(next);
         refresh();
     }
 
@@ -84,7 +106,6 @@ public final class BundleRecipeBookPage {
         selectedSlot = -1;
         page = 0;
         search.setValue("");
-        search.setFocused(false);
     }
 
     private List<Entry> entries() {
@@ -123,16 +144,16 @@ public final class BundleRecipeBookPage {
     }
 
     public boolean contains(double mouseX, double mouseY) {
-        return mouseX >= x && mouseX < x + 147 && mouseY >= y && mouseY < y + 166;
+        return mouseX >= getX() && mouseX < getX() + width && mouseY >= getY() && mouseY < getY() + height;
     }
 
+    @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         refresh();
-        if (back.mouseClicked(event, doubleClick) || previous.mouseClicked(event, doubleClick) || next.mouseClicked(event, doubleClick)) return true;
-        for (ItemButton button : buttons) {
-            if (button.mouseClicked(event, doubleClick)) return true;
+        for (AbstractWidget child : children) {
+            if (child.mouseClicked(event, doubleClick)) return true;
         }
-        if (contains(event.x(), event.y()) && event.y() >= y + 31) {
+        if (contains(event.x(), event.y()) && event.y() >= getY() + 31) {
             Slot selected = selectedBundle();
             if (selected != null && !menu.getCarried().isEmpty() && isPrimaryOrSecondary(event.button())) {
                 BundlePanelInteraction.clickSlot(selected, event.button() == InputConstants.MOUSE_BUTTON_LEFT ? 0 : 1);
@@ -142,9 +163,9 @@ public final class BundleRecipeBookPage {
         return false;
     }
 
-    public boolean mouseReleased(MouseButtonEvent event) {
+    public boolean dropCarried(MouseButtonEvent event) {
         if (event.button() != InputConstants.MOUSE_BUTTON_LEFT || selectedBundle() != null || menu.getCarried().isEmpty()
-                || !contains(event.x(), event.y()) || event.y() < y + 31) return false;
+                || !contains(event.x(), event.y()) || event.y() < getY() + 31) return false;
         refresh();
         for (ItemButton button : buttons) {
             if (button.visible && button.isMouseOver(event.x(), event.y())) {
@@ -152,37 +173,64 @@ public final class BundleRecipeBookPage {
                 return true;
             }
         }
-        if (pageCount > 1 && event.y() >= y + 131) return false;
+        if (pageCount > 1 && event.y() >= getY() + 131) return false;
         entries().stream().map(Entry::bundle)
                 .filter(slot -> BundleContentsHelper.canFitItem(slot.getItem(), menu.getCarried()))
                 .findFirst().ifPresent(slot -> BundlePanelInteraction.clickSlot(slot, 0));
         return true;
     }
 
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    //? if >=26.4 {
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        // Space also belongs to Space + left-click, so it only presses buttons during keyboard navigation.
+        return Minecraft.getInstance().getLastInputType().isKeyboard() && super.keyPressed(event);
+    }
+    //?}
+
+    @Override
+    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
         refresh();
-        for (ItemButton button : buttons) button.extractRenderState(graphics, mouseX, mouseY, partialTick);
-        back.extractRenderState(graphics, mouseX, mouseY, partialTick);
-        previous.extractRenderState(graphics, mouseX, mouseY, partialTick);
-        next.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        for (AbstractWidget child : children) {
+            //? if >=26.4 {
+            child.extractRenderState(graphics);
+            //?} else
+            /*child.extractRenderState(graphics, mouseX, mouseY, partialTick);*/
+        }
         var font = Minecraft.getInstance().font;
         if (entryCount == 0 && !search.getValue().isEmpty()) {
-            graphics.textWithWordWrap(font, Component.translatable("better-bundle.no_results"), x + 15, y + 55, 117, 0xFFFFFFFF);
+            graphics.textWithWordWrap(font, Component.translatable("better-bundle.no_results"), getX() + 15, getY() + 55, 117, 0xFFFFFFFF);
         }
         if (pageCount == 1) return;
         Component footer = Component.translatable("gui.recipebook.page", page + 1, pageCount);
         String label = font.plainSubstrByWidth(footer.getString(), 125);
-        graphics.centeredText(font, label, x + 73, y + 141, 0xFFFFFFFF);
+        graphics.centeredText(font, label, getX() + 73, getY() + 141, 0xFFFFFFFF);
     }
 
-    public List<NarratableEntry> narratables() {
-        List<NarratableEntry> result = new ArrayList<>();
-        for (ItemButton button : buttons) if (button.isActive()) result.add(button);
-        if (back.isActive()) result.add(back);
-        if (previous.isActive()) result.add(previous);
-        if (next.isActive()) result.add(next);
-        return result;
+    @Override
+    public List<AbstractWidget> children() {
+        return children;
     }
+
+    @Override
+    public List<AbstractWidget> getNarratables() {
+        return children.stream().filter(AbstractWidget::isActive).toList();
+    }
+
+    @Override
+    protected void updateWidgetNarration(NarrationElementOutput output) {}
+
+    @Override
+    protected int contentHeight() {
+        return height;
+    }
+
+    //? if <26.1 {
+    /*@Override
+    protected double scrollRate() {
+        return 0;
+    }
+    *///?}
 
     private static boolean isPrimaryOrSecondary(int button) {
         return button == InputConstants.MOUSE_BUTTON_LEFT || button == InputConstants.MOUSE_BUTTON_RIGHT;
@@ -202,11 +250,25 @@ public final class BundleRecipeBookPage {
 
         @Override
         public void onClick(MouseButtonEvent event, boolean doubleClick) {
+            activate(event.button() == InputConstants.MOUSE_BUTTON_LEFT, event.hasShiftDown());
+        }
+
+        //? if >=26.4 {
+        @Override
+        public boolean keyPressed(KeyEvent event) {
+            if (!isActive() || !event.isSelection() || event.repeat()) return false;
+            playDownSound(Minecraft.getInstance().getSoundManager());
+            activate(!event.hasControlDown(), event.hasShiftDown());
+            return true;
+        }
+        //?}
+
+        private void activate(boolean primary, boolean quickMove) {
             if (!menu.getCarried().isEmpty()) {
-                BundlePanelInteraction.clickSlot(entry.bundle(), event.button() == InputConstants.MOUSE_BUTTON_LEFT ? 0 : 1);
+                BundlePanelInteraction.clickSlot(entry.bundle(), primary ? 0 : 1);
             } else if (entry.itemIndex() >= 0) {
-                BundlePanelInteraction.takeItem(entry.bundle(), entry.itemIndex(), event.hasShiftDown());
-            } else if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+                BundlePanelInteraction.takeItem(entry.bundle(), entry.itemIndex(), quickMove);
+            } else if (primary) {
                 selectedSlot = entry.bundle().index;
                 page = 0;
                 search.setValue("");
@@ -217,15 +279,18 @@ public final class BundleRecipeBookPage {
         }
 
         @Override
-        protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
             boolean bundleList = entry.itemIndex() < 0;
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, bundleList ? RECIPE_SLOT : BUNDLE_SLOT,
+            graphics.blitSprite(GuiPipeline.TEXTURED, bundleList ? RECIPE_SLOT : BUNDLE_SLOT,
                     getX(), getY(), bundleList ? 25 : 24, bundleList ? 25 : 24);
             graphics.item(entry.stack(), getX() + 4, getY() + 4);
             graphics.itemDecorations(Minecraft.getInstance().font, entry.stack(), getX() + 4, getY() + 4);
-            if (isHoveredOrFocused()) {
-                graphics.blitSprite(RenderPipelines.GUI_TEXTURED, HIGHLIGHT, getX(), getY(), 24, 24);
-                graphics.setTooltipForNextFrame(Minecraft.getInstance().font, entry.stack(), mouseX, mouseY);
+            if (isHighlighted()) {
+                graphics.blitSprite(GuiPipeline.TEXTURED, HIGHLIGHT, getX(), getY(), 24, 24);
+                //? if >=26.4 {
+                setTooltip(Tooltip.createForItem(Screen.getTooltipFromItem(Minecraft.getInstance(), entry.stack()), entry.stack()));
+                //?} else
+                /*graphics.setTooltipForNextFrame(Minecraft.getInstance().font, entry.stack(), mouseX, mouseY);*/
             }
             handleCursor(graphics);
         }

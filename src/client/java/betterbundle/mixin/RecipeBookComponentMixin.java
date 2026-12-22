@@ -2,57 +2,138 @@ package betterbundle.mixin;
 
 import betterbundle.gui.BundleRecipeBookAccess;
 import betterbundle.gui.BundleRecipeBookPage;
-import betterbundle.gui.BundleTabButton;
+//? if >=26.4 {
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.tabs.TabManager;
+import net.minecraft.client.gui.components.tabs.TabNavigationBar;
+//?} else {
+/*import betterbundle.gui.BundleTabButton;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.recipebook.RecipeBookComponent;
-import net.minecraft.client.gui.screens.recipebook.RecipeBookPage;
 import net.minecraft.client.gui.screens.recipebook.RecipeBookTabButton;
 import net.minecraft.client.gui.screens.recipebook.RecipeCollection;
+import net.minecraft.world.item.crafting.display.RecipeDisplayId;
+import org.objectweb.asm.Opcodes;
+import org.spongepowered.asm.mixin.injection.Redirect;
+*///?}
+import net.minecraft.client.gui.screens.recipebook.RecipeBookComponent;
+import net.minecraft.client.gui.screens.recipebook.RecipeBookPage;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.RecipeBookMenu;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.crafting.display.RecipeDisplayId;
-import org.objectweb.asm.Opcodes;
+//? if >=26.4
+import net.minecraft.world.item.crafting.ExtendedRecipeBookCategory;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
+//? if >=26.4
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+//? if <26.4
+/*import java.util.ArrayList;*/
 import java.util.List;
+//? if >=26.4
+import java.util.stream.Stream;
 
 @Mixin(RecipeBookComponent.class)
 public abstract class RecipeBookComponentMixin implements BundleRecipeBookAccess {
-    @Shadow @Final private List<RecipeBookTabButton> tabButtons;
-    @Shadow private RecipeBookTabButton selectedTab;
     @Shadow @Final protected RecipeBookMenu menu;
-    @Shadow protected Minecraft minecraft;
     @Shadow private EditBox searchBox;
     @Shadow protected CycleButton<Boolean> filterButton;
-    @Shadow private RecipeDisplayId lastRecipe;
-    @Shadow private RecipeCollection lastRecipeCollection;
-    @Shadow public abstract boolean isVisible();
-    @Shadow protected abstract void setVisible(boolean visible);
-    @Shadow private int getXOrigin() { throw new AssertionError(); }
-    @Shadow private int getYOrigin() { throw new AssertionError(); }
-    @Shadow private void onTabButtonPress(Button button) { throw new AssertionError(); }
+    @Shadow public abstract void setVisible(boolean visible);
     @Unique private BundleRecipeBookPage betterbundle$page;
 
     @Inject(method = "init", at = @At("TAIL"))
     private void openInitialInventoryPage(CallbackInfo ci) {
         if (menu instanceof InventoryMenu && betterbundle$page == null) setVisible(true);
     }
+
+    @Inject(method = "hasClickedOutside", at = @At("HEAD"), cancellable = true)
+    private void protectBookClicks(double mouseX, double mouseY, int left, int top, int width, int height, CallbackInfoReturnable<Boolean> cir) {
+        var page = betterbundle$getPage();
+        if (page != null && page.contains(mouseX, mouseY)) cir.setReturnValue(false);
+    }
+
+    @Inject(method = "extractGhostRecipe", at = @At("HEAD"), cancellable = true)
+    private void suppressGhostRecipe(CallbackInfo ci) {
+        if (betterbundle$getPage() != null) ci.cancel();
+    }
+
+    //? if >=26.4 {
+    @Shadow @Final private RecipeBookPage recipeBookPage;
+    @Shadow @Final private List<AbstractWidget> children;
+    @Shadow @Final private TabManager tabManager;
+    @Shadow private TabNavigationBar tabBar;
+
+    @ModifyVariable(method = "<init>", at = @At("HEAD"), argsOnly = true)
+    private static List<RecipeBookComponent.TabInfo> addBundleTab(List<RecipeBookComponent.TabInfo> tabs) {
+        return Stream.concat(Stream.of(BundleRecipeBookPage.TAB), tabs.stream()).toList();
+    }
+
+    @Inject(method = "hasSelectedRecipes", at = @At("HEAD"), cancellable = true)
+    private void showBundleTab(ExtendedRecipeBookCategory category, CallbackInfoReturnable<Boolean> cir) {
+        if (category == BundleRecipeBookPage.TAB.category()) cir.setReturnValue(true);
+    }
+
+    @Inject(method = "initVisuals", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/screens/recipebook/RecipeBookComponent;selectMatchingRecipes()V"))
+    private void addBundlePage(CallbackInfo ci) {
+        if (betterbundle$page == null) betterbundle$page = new BundleRecipeBookPage(menu);
+        var book = (AbstractWidget) (Object) this;
+        betterbundle$page.init(book.getX(), book.getY(), searchBox);
+        children.add(betterbundle$page);
+    }
+
+    @Inject(method = "updateCollections", at = @At("HEAD"))
+    private void changePage(boolean resetPage, boolean isFiltering, CallbackInfo ci) {
+        boolean bundles = tabManager.getCurrentTab() == BundleRecipeBookPage.TAB;
+        betterbundle$page.visible = bundles;
+        recipeBookPage.visible = !bundles;
+        filterButton.visible = !bundles;
+        if (resetPage && bundles) betterbundle$page.showBundles();
+    }
+
+    @Override
+    public BundleRecipeBookPage betterbundle$getPage() {
+        return ((AbstractWidget) (Object) this).isVisible() && tabManager.getCurrentTab() == BundleRecipeBookPage.TAB
+                ? betterbundle$page : null;
+    }
+
+    @Inject(method = "mouseClicked", at = @At("RETURN"))
+    private void returnToBundles(MouseButtonEvent event, boolean doubleClick, CallbackInfoReturnable<Boolean> cir) {
+        var page = betterbundle$getPage();
+        if (page != null && cir.getReturnValueZ() && tabBar.isMouseOver(event.x(), event.y())) page.showBundles();
+    }
+
+    @Inject(method = "getGhostSlotTooltip", at = @At("HEAD"), cancellable = true)
+    private void suppressGhostTooltip(Slot slot, CallbackInfoReturnable<Tooltip> cir) {
+        if (betterbundle$getPage() != null) cir.setReturnValue(null);
+    }
+    //?} else {
+    /*@Shadow @Final private List<RecipeBookTabButton> tabButtons;
+    @Shadow private RecipeBookTabButton selectedTab;
+    @Shadow protected Minecraft minecraft;
+    @Shadow private RecipeDisplayId lastRecipe;
+    @Shadow private RecipeCollection lastRecipeCollection;
+    @Shadow public abstract boolean isVisible();
+    @Shadow private int getXOrigin() { throw new AssertionError(); }
+    @Shadow private int getYOrigin() { throw new AssertionError(); }
+    @Shadow private void onTabButtonPress(Button button) { throw new AssertionError(); }
 
     @Inject(method = "initVisuals", at = @At(value = "FIELD",
             target = "Lnet/minecraft/client/gui/screens/recipebook/RecipeBookComponent;selectedTab:Lnet/minecraft/client/gui/screens/recipebook/RecipeBookTabButton;",
@@ -105,19 +186,8 @@ public abstract class RecipeBookComponentMixin implements BundleRecipeBookAccess
         }
     }
 
-    @Inject(method = "hasClickedOutside", at = @At("HEAD"), cancellable = true)
-    private void protectBookClicks(double mouseX, double mouseY, int left, int top, int width, int height, CallbackInfoReturnable<Boolean> cir) {
-        var page = betterbundle$getPage();
-        if (page != null && page.contains(mouseX, mouseY)) cir.setReturnValue(false);
-    }
-
     @Inject(method = "extractTooltip", at = @At("HEAD"), cancellable = true)
     private void suppressRecipeTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY, Slot hovered, CallbackInfo ci) {
-        if (betterbundle$getPage() != null) ci.cancel();
-    }
-
-    @Inject(method = "extractGhostRecipe", at = @At("HEAD"), cancellable = true)
-    private void suppressGhostRecipe(GuiGraphicsExtractor graphics, boolean bigResult, CallbackInfo ci) {
         if (betterbundle$getPage() != null) ci.cancel();
     }
 
@@ -130,11 +200,12 @@ public abstract class RecipeBookComponentMixin implements BundleRecipeBookAccess
     private void narrateBundlePage(NarrationElementOutput output, CallbackInfo ci) {
         var page = betterbundle$getPage();
         if (page == null) return;
-        var entries = page.narratables();
+        List<NarratableEntry> entries = new ArrayList<>(page.getNarratables());
         entries.add(searchBox);
         entries.addAll(tabButtons);
         var result = Screen.findNarratableWidget(entries, null);
         if (result != null) result.entry().updateNarration(output.nest());
         ci.cancel();
     }
+    *///?}
 }

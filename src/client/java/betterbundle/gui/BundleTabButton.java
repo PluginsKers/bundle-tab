@@ -1,6 +1,7 @@
 package betterbundle.gui;
 
-import net.minecraft.client.ClientRecipeBook;
+//? if <26.4 {
+/*import net.minecraft.client.ClientRecipeBook;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.recipebook.RecipeBookComponent;
@@ -26,3 +27,4 @@ public final class BundleTabButton extends RecipeBookTabButton {
         return visible = true;
     }
 }
+*///?}
